@@ -1,0 +1,18 @@
+# Virtual environment
+.venv/
+
+# Local datasets
+data/
+
+# Python cache files
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Credentials and environment variables
+.env
+.env.*
+
+# Local model artifacts
+mlruns/
+artifacts/
