@@ -220,3 +220,291 @@ if pending_file_count == 0:
     print("No new files require ingestion.")
 
 print("File discovery and tracking checks complete.")
+
+# COMMAND ----------
+
+# Define the required Bronze source columns
+
+SOURCE_COLUMNS = [
+    "Year",
+    "Month",
+    "DayofMonth",
+    "DayOfWeek",
+    "FlightDate",
+    "Reporting_Airline",
+    "Flight_Number_Reporting_Airline",
+    "OriginAirportID",
+    "Origin",
+    "DestAirportID",
+    "Dest",
+    "CRSDepTime",
+    "CRSArrTime",
+    "CRSElapsedTime",
+    "Distance",
+    "ArrDelay",
+    "ArrDel15",
+    "Cancelled",
+    "Diverted"
+]
+
+source_column_definitions = ",\n".join(
+    f"`{column}` STRING"
+    for column in SOURCE_COLUMNS
+)
+
+
+# COMMAND ----------
+
+# Create the Bronze Delta table
+
+spark.sql(f"""
+    CREATE TABLE IF NOT EXISTS {BRONZE_TABLE}
+    (
+        {source_column_definitions},
+        source_file STRING NOT NULL,
+        source_path STRING NOT NULL,
+        ingested_at TIMESTAMP NOT NULL
+    )
+    USING DELTA
+""")
+
+print(f"Bronze table ready: {BRONZE_TABLE}")
+
+
+# COMMAND ----------
+
+# Define the function for reading a source CSV
+
+def read_source_file(file_record):
+
+    raw_df = (
+        spark.read
+        .option("header", "true")
+        .option("inferSchema", "false")
+        .option("enforceSchema", "false")
+        .option("mode", "FAILFAST")
+        .csv(file_record["source_path"])
+    )
+
+    missing_columns = [
+        column
+        for column in SOURCE_COLUMNS
+        if column not in raw_df.columns
+    ]
+
+    if missing_columns:
+        raise ValueError(
+            f"Missing required columns in "
+            f"{file_record['source_file']}: "
+            f"{missing_columns}"
+        )
+
+    bronze_df = (
+        raw_df
+        .select(*SOURCE_COLUMNS)
+        .withColumn(
+            "source_file",
+            F.lit(file_record["source_file"])
+        )
+        .withColumn(
+            "source_path",
+            F.lit(file_record["source_path"])
+        )
+        .withColumn(
+            "ingested_at",
+            F.current_timestamp()
+        )
+    )
+
+    return bronze_df
+
+
+# COMMAND ----------
+
+# Define the function for updating processed-file metadata
+
+def record_successful_ingestion(file_record, row_count):
+
+    metadata_df = spark.createDataFrame(
+        [
+            (
+                file_record["source_file"],
+                file_record["source_path"],
+                file_record["file_size_bytes"],
+                file_record["modification_time_ms"],
+                row_count
+            )
+        ],
+        schema="""
+            source_file STRING,
+            source_path STRING,
+            file_size_bytes BIGINT,
+            modification_time_ms BIGINT,
+            rows_ingested BIGINT
+        """
+    ).withColumn(
+        "processed_at",
+        F.current_timestamp()
+    )
+
+    metadata_df.createOrReplaceTempView(
+        "bronze_tracking_record"
+    )
+
+    spark.sql(f"""
+        MERGE INTO {PROCESSED_FILES_TABLE} AS target
+
+        USING bronze_tracking_record AS source
+
+        ON target.source_file = source.source_file
+
+        WHEN NOT MATCHED THEN
+            INSERT *
+    """)
+
+
+# COMMAND ----------
+
+# Ingest pending files incrementally
+
+pending_files = pending_files_df.collect()
+
+new_rows_ingested = 0
+
+new_files_ingested = 0
+
+for file_record in pending_files:
+
+    source_file = file_record["source_file"]
+
+    print(f"\nProcessing: {source_file}")
+
+    bronze_df = read_source_file(file_record)
+
+    expected_rows = bronze_df.count()
+
+    if expected_rows == 0:
+        raise RuntimeError(
+            f"Source file contains no records: "
+            f"{source_file}"
+        )
+
+    print(f"Source records: {expected_rows:,}")
+
+    (
+        bronze_df.write
+        .format("delta")
+        .mode("overwrite")
+        .option(
+            "replaceWhere",
+            f"source_file = '{source_file}'"
+        )
+        .saveAsTable(BRONZE_TABLE)
+    )
+
+    actual_rows = (
+        spark.table(BRONZE_TABLE)
+        .filter(
+            F.col("source_file") == source_file
+        )
+        .count()
+    )
+
+    if actual_rows != expected_rows:
+        raise RuntimeError(
+            f"Row count mismatch for {source_file}. "
+            f"Expected {expected_rows}, "
+            f"found {actual_rows}."
+        )
+
+    print(f"Verified Bronze records: {actual_rows:,}")
+
+    record_successful_ingestion(
+        file_record,
+        actual_rows
+    )
+
+    new_rows_ingested += actual_rows
+
+    new_files_ingested += 1
+
+    print(f"Successfully processed: {source_file}")
+
+
+print(f"\nNew files ingested: {new_files_ingested}")
+
+print(f"New rows ingested: {new_rows_ingested:,}")
+
+
+# COMMAND ----------
+
+# Reconcile Bronze records against processed-file metadata
+
+bronze_counts_df = (
+    spark.table(BRONZE_TABLE)
+    .groupBy("source_file")
+    .agg(
+        F.count("*").alias("bronze_rows")
+    )
+)
+
+tracking_counts_df = (
+    spark.table(PROCESSED_FILES_TABLE)
+    .select(
+        "source_file",
+        "rows_ingested"
+    )
+)
+
+reconciliation_df = (
+    bronze_counts_df.join(
+        tracking_counts_df,
+        on="source_file",
+        how="full_outer"
+    )
+    .orderBy("source_file")
+)
+
+reconciliation_df.show(truncate=False)
+
+mismatches_df = reconciliation_df.filter(
+    F.col("bronze_rows").isNull()
+    |
+    F.col("rows_ingested").isNull()
+    |
+    (
+        F.col("bronze_rows")
+        != F.col("rows_ingested")
+    )
+)
+
+if mismatches_df.count() > 0:
+
+    mismatches_df.show(truncate=False)
+
+    raise RuntimeError(
+        "Bronze and processed-file tracking "
+        "records do not reconcile."
+    )
+
+total_bronze_records = (
+    spark.table(BRONZE_TABLE).count()
+)
+
+total_processed_files = (
+    spark.table(PROCESSED_FILES_TABLE).count()
+)
+
+print(
+    f"Total Bronze records: "
+    f"{total_bronze_records:,}"
+)
+
+print(
+    f"Total processed files: "
+    f"{total_processed_files}"
+)
+
+print("Bronze reconciliation successful.")
+
+print("Incremental Bronze ingestion complete.")
