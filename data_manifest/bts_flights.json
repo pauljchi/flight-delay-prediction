@@ -46,5 +46,17 @@
         "archive_sha256": "f3718431e988e2afd53a1714dfca37f67355b6fc06b02eb506bffa39300d608c",
         "csv_sha256": "1124d8e68633acc2aeff5e1f1994a6bdc90af18370aa0440ad8bcbd2928f3307",
         "recorded_at_utc": "2026-12-30T19:27:40.287356+00:00"
+    },
+    {
+        "year": 2025,
+        "month": 5,
+        "source_url": "https://www.transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_5.zip",
+        "archive_name": "On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_5.zip",
+        "csv_name": "flights_2025_05.csv",
+        "archive_size_bytes": 30830593,
+        "csv_size_bytes": 274325754,
+        "archive_sha256": "17c3419d7169b313b2bc8ddd3fd57e1e2d4d959c35f2da17f6a5610d4bac7d63",
+        "csv_sha256": "644c6d36949a7d563b7dc44a3f5fe4091edfcf12384b7b1cd89324536e57f5f8",
+        "recorded_at_utc": "2026-12-31T15:22:56.233756+00:00"
     }
 ]
