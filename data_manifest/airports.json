@@ -1,0 +1,9 @@
+{
+    "dataset": "OurAirports",
+    "source_url": "https://davidmegginson.github.io/ourairports-data/airports.csv",
+    "filename": "airports.csv",
+    "file_size_bytes": 12798851,
+    "sha256": "3d01d6ac5102e2e3691b9dcb11df1a021ba45022831c9db815965280ba171043",
+    "row_count": 86638,
+    "recorded_at_utc": "2026-12-31T21:46:57.418581+00:00"
+}

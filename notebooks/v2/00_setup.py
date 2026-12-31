@@ -50,6 +50,11 @@ spark.sql(
     f"{DATABASE}.{MODEL_VOLUME}"
 )
 
+spark.sql(
+    f"CREATE VOLUME IF NOT EXISTS "
+    f"{DATABASE}.reference_files"
+)
+
 print("Volumes created successfully.")
 
 
