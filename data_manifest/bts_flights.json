@@ -58,5 +58,89 @@
         "archive_sha256": "17c3419d7169b313b2bc8ddd3fd57e1e2d4d959c35f2da17f6a5610d4bac7d63",
         "csv_sha256": "644c6d36949a7d563b7dc44a3f5fe4091edfcf12384b7b1cd89324536e57f5f8",
         "recorded_at_utc": "2026-12-31T15:22:56.233756+00:00"
+    },
+    {
+        "year": 2025,
+        "month": 6,
+        "source_url": "https://www.transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_6.zip",
+        "archive_name": "On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_6.zip",
+        "csv_name": "flights_2025_06.csv",
+        "archive_size_bytes": 31131411,
+        "csv_size_bytes": 277398709,
+        "archive_sha256": "087b75e4e059516ca1181e58955d062f341933adb2706e5b2404ed10c9ecbdc6",
+        "csv_sha256": "a5b0b743e01ea5c06fe721f4435923cab6ffc400b714823b614e187a2bea833e",
+        "recorded_at_utc": "2026-12-31T22:04:16.541756+00:00"
+    },
+    {
+        "year": 2025,
+        "month": 7,
+        "source_url": "https://www.transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_7.zip",
+        "archive_name": "On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_7.zip",
+        "csv_name": "flights_2025_07.csv",
+        "archive_size_bytes": 32208704,
+        "csv_size_bytes": 286174102,
+        "archive_sha256": "74309a3a734d5104b4c212390c06eb3acacff15124b9cea49ba7d69a609a0d19",
+        "csv_sha256": "8e1889b42eb9a78bad273d7bb415305e4fe86af4d154fe40203484c402081eb5",
+        "recorded_at_utc": "2026-12-31T22:14:39.789140+00:00"
+    },
+    {
+        "year": 2025,
+        "month": 8,
+        "source_url": "https://www.transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_8.zip",
+        "archive_name": "On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_8.zip",
+        "csv_name": "flights_2025_08.csv",
+        "archive_size_bytes": 30864245,
+        "csv_size_bytes": 272692924,
+        "archive_sha256": "405668b8a807266236a635efbc1e9364abfb756db1a5c895e45abc9c7b7684f1",
+        "csv_sha256": "8300437f9b545871a3914fe33e4855fa15e3237c6aa3f6996d7e3f34abe6167f",
+        "recorded_at_utc": "2026-12-31T22:30:27.653950+00:00"
+    },
+    {
+        "year": 2025,
+        "month": 9,
+        "source_url": "https://www.transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_9.zip",
+        "archive_name": "On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_9.zip",
+        "csv_name": "flights_2025_09.csv",
+        "archive_size_bytes": 28151630,
+        "csv_size_bytes": 254072675,
+        "archive_sha256": "adc722b1c14944451b20ddcdbeec69bbc092310ab8044f758b8f4b82fde8d017",
+        "csv_sha256": "6b189acc187fcb51deb4821f12b87ab68b43a1ea2a34e3bb073a8fd807b1120b",
+        "recorded_at_utc": "2026-12-31T22:30:40.818430+00:00"
+    },
+    {
+        "year": 2025,
+        "month": 10,
+        "source_url": "https://www.transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_10.zip",
+        "archive_name": "On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_10.zip",
+        "csv_name": "flights_2025_10.csv",
+        "archive_size_bytes": 30723803,
+        "csv_size_bytes": 274710359,
+        "archive_sha256": "05d14d3fd67fa3e04b97c4d6bc7386f4a6c1cda13d2506cf0e9f0a6c620ed111",
+        "csv_sha256": "1162446fa628fd43729e28f5741bd1ad5b2a8012deace8efff6595c69f1b3070",
+        "recorded_at_utc": "2026-12-31T22:30:54.757560+00:00"
+    },
+    {
+        "year": 2025,
+        "month": 11,
+        "source_url": "https://www.transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_11.zip",
+        "archive_name": "On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_11.zip",
+        "csv_name": "flights_2025_11.csv",
+        "archive_size_bytes": 28847755,
+        "csv_size_bytes": 258071953,
+        "archive_sha256": "6d5b68eea3ebb25f3cb2843e701a6c809b5455301b3bbd7802a20d522ed770c8",
+        "csv_sha256": "6d6d63f3bb312a6695d4a8b17958bc47e4e71fdf7396ec882c9c9a61faa6efc2",
+        "recorded_at_utc": "2026-12-31T22:31:07.986168+00:00"
+    },
+    {
+        "year": 2025,
+        "month": 12,
+        "source_url": "https://www.transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_12.zip",
+        "archive_name": "On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_12.zip",
+        "csv_name": "flights_2025_12.csv",
+        "archive_size_bytes": 30337431,
+        "csv_size_bytes": 264519889,
+        "archive_sha256": "a2af96d186bc9997fef47382b8589198281c9a722286d88f30032af8ee7dcd0f",
+        "csv_sha256": "ed0a645562652fe2d816fbcb13ba46df6e3306344d9c4728c7ce5fe57bbd0db5",
+        "recorded_at_utc": "2026-12-31T22:31:21.531732+00:00"
     }
 ]

@@ -508,3 +508,28 @@ print(
 print("Bronze reconciliation successful.")
 
 print("Incremental Bronze ingestion complete.")
+
+# COMMAND ----------
+
+# Display incremental Bronze execution summary
+
+print("=" * 50)
+print("INCREMENTAL BRONZE INGESTION")
+print("=" * 50)
+
+print(f"Discovered source files: {len(file_records)}")
+print(f"Previously processed files: {total_processed_files - new_files_ingested}")
+print(f"Pending files at start: {len(pending_files)}")
+
+print("\nNew files ingested:")
+
+for file_record in pending_files:
+    print(f"  {file_record['source_file']}")
+
+print(f"\nNew files ingested: {new_files_ingested}")
+print(f"New rows ingested: {new_rows_ingested:,}")
+print(f"Total Bronze records: {total_bronze_records:,}")
+print(f"Total processed files: {total_processed_files}")
+
+print("\nBronze reconciliation successful.")
+print("=" * 50)
