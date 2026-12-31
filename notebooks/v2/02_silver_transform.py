@@ -897,3 +897,40 @@ print(
 )
 
 print("Incremental Silver processing complete.")
+
+# COMMAND ----------
+
+# Display incremental Silver execution summary
+
+total_summary = spark.table(
+    SILVER_PROCESSED_FILES_TABLE
+).agg(
+    F.count("*").alias("total_files"),
+    F.sum("silver_rows").alias("total_silver_rows"),
+    F.sum("eligible_rows").alias("total_eligible_rows")
+).first()
+
+total_silver_files = total_summary["total_files"]
+
+print("=" * 50)
+print("INCREMENTAL SILVER PROCESSING")
+print("=" * 50)
+
+print(f"Previously processed files: {total_silver_files - new_silver_files}")
+print(f"Pending files at start: {len(pending_silver_files)}")
+
+print("\nNew source files:")
+
+for file_record in pending_silver_files:
+    print(f"  {file_record['source_file']}")
+
+print(f"\nNew files processed: {new_silver_files}")
+print(f"New Silver rows: {new_silver_rows:,}")
+print(f"New eligible rows: {new_eligible_rows:,}")
+
+print(f"Total Silver records: {total_summary['total_silver_rows']:,}")
+print(f"Total eligible records: {total_summary['total_eligible_rows']:,}")
+print(f"Total processed files: {total_silver_files}")
+
+print("\nSilver reconciliation successful.")
+print("=" * 50)
