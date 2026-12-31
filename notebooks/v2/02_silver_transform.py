@@ -378,82 +378,522 @@ def transform_bronze_to_silver(bronze_df):
 
 # COMMAND ----------
 
-# Preview Silver transformations using January 2025
+# Define the Bronze processed-file tracking table
 
-preview_source_file = "flights_2025_01.csv"
+BRONZE_PROCESSED_FILES_TABLE = (
+    f"{DATABASE}.processed_files"
+)
 
-bronze_preview_df = (
-    spark.table(BRONZE_TABLE)
+
+# COMMAND ----------
+
+# Create the Silver Delta table
+
+spark.sql(f"""
+    CREATE TABLE IF NOT EXISTS {SILVER_TABLE}
+    (
+        year INT,
+        month INT,
+        day_of_month INT,
+        day_of_week INT,
+        flight_date DATE,
+        airline STRING,
+        flight_number STRING,
+        origin_airport_id INT,
+        origin STRING,
+        dest_airport_id INT,
+        destination STRING,
+        scheduled_dep_time INT,
+        scheduled_arr_time INT,
+        scheduled_duration DOUBLE,
+        distance_miles DOUBLE,
+        arrival_delay DOUBLE,
+        arr_del_15 DOUBLE,
+        cancelled DOUBLE,
+        diverted DOUBLE,
+        source_file STRING NOT NULL,
+        source_path STRING NOT NULL,
+        ingested_at TIMESTAMP NOT NULL,
+        record_hash STRING NOT NULL,
+        quality_status STRING NOT NULL,
+        label INT
+    )
+    USING DELTA
+""")
+
+print(f"Silver table ready: {SILVER_TABLE}")
+
+
+# COMMAND ----------
+
+# Create the Silver processed-file tracking table
+
+spark.sql(f"""
+    CREATE TABLE IF NOT EXISTS
+        {SILVER_PROCESSED_FILES_TABLE}
+    (
+        source_file STRING NOT NULL,
+        bronze_processed_at TIMESTAMP NOT NULL,
+        bronze_rows BIGINT NOT NULL,
+        silver_rows BIGINT NOT NULL,
+        eligible_rows BIGINT NOT NULL,
+        processed_at TIMESTAMP NOT NULL
+    )
+    USING DELTA
+""")
+
+print("Silver tracking table ready.")
+
+
+# COMMAND ----------
+
+# Load and validate Bronze and Silver processing metadata
+
+bronze_tracking_df = spark.table(
+    BRONZE_PROCESSED_FILES_TABLE
+)
+
+silver_tracking_df = spark.table(
+    SILVER_PROCESSED_FILES_TABLE
+)
+
+for tracking_df, table_name in [
+    (
+        bronze_tracking_df,
+        BRONZE_PROCESSED_FILES_TABLE
+    ),
+    (
+        silver_tracking_df,
+        SILVER_PROCESSED_FILES_TABLE
+    )
+]:
+
+    duplicates_df = (
+        tracking_df
+        .groupBy("source_file")
+        .count()
+        .filter(F.col("count") > 1)
+    )
+
+    if duplicates_df.limit(1).count() > 0:
+
+        duplicates_df.show(truncate=False)
+
+        raise RuntimeError(
+            f"Duplicate tracking records in {table_name}"
+        )
+
+if bronze_tracking_df.count() == 0:
+    raise RuntimeError(
+        "No successfully ingested Bronze files found."
+    )
+
+print(
+    f"Bronze processed files: "
+    f"{bronze_tracking_df.count()}"
+)
+
+print(
+    f"Silver processed files: "
+    f"{silver_tracking_df.count()}"
+)
+
+
+# COMMAND ----------
+
+# Detect changed or missing previously processed Bronze inputs
+
+changed_bronze_files_df = (
+    silver_tracking_df.alias("silver")
+    .join(
+        bronze_tracking_df.alias("bronze"),
+        on="source_file",
+        how="left"
+    )
     .filter(
-        F.col("source_file") == preview_source_file
+        F.col("bronze.processed_at").isNull()
+        |
+        (
+            F.col("silver.bronze_processed_at")
+            != F.col("bronze.processed_at")
+        )
+        |
+        (
+            F.col("silver.bronze_rows")
+            != F.col("bronze.rows_ingested")
+        )
+    )
+    .select("source_file")
+)
+
+if changed_bronze_files_df.limit(1).count() > 0:
+
+    changed_bronze_files_df.show(truncate=False)
+
+    raise RuntimeError(
+        "Previously processed Bronze inputs "
+        "have changed or are missing."
+    )
+
+print("Previously processed Bronze inputs validated.")
+
+
+# COMMAND ----------
+
+# Identify files pending Silver processing
+
+pending_silver_files_df = (
+    bronze_tracking_df
+    .join(
+        silver_tracking_df.select("source_file"),
+        on="source_file",
+        how="left_anti"
+    )
+    .select(
+        "source_file",
+        "rows_ingested"
+    )
+    .orderBy("source_file")
+)
+
+pending_silver_files = (
+    pending_silver_files_df.collect()
+)
+
+print(
+    f"Files pending Silver processing: "
+    f"{len(pending_silver_files)}"
+)
+
+pending_silver_files_df.show(truncate=False)
+
+
+# COMMAND ----------
+
+# Define a reusable function to summarize Silver records
+
+def summarize_silver_records(df):
+
+    summary = df.agg(
+
+        F.count("*").alias("silver_rows"),
+
+        F.count(
+            F.when(
+                F.col("quality_status") == "eligible",
+                1
+            )
+        ).alias("eligible_rows")
+
+    ).first()
+
+    return summary
+
+
+# COMMAND ----------
+
+# Define the function for recording successful Silver processing
+
+def record_silver_success(
+    source_file,
+    silver_rows,
+    eligible_rows
+):
+
+    metadata_df = (
+        spark.table(BRONZE_PROCESSED_FILES_TABLE)
+        .filter(
+            F.col("source_file") == source_file
+        )
+        .select(
+            "source_file",
+
+            F.col("processed_at").alias(
+                "bronze_processed_at"
+            ),
+
+            F.col("rows_ingested").alias(
+                "bronze_rows"
+            )
+        )
+        .withColumn(
+            "silver_rows",
+            F.lit(silver_rows).cast("long")
+        )
+        .withColumn(
+            "eligible_rows",
+            F.lit(eligible_rows).cast("long")
+        )
+        .withColumn(
+            "processed_at",
+            F.current_timestamp()
+        )
+    )
+
+    metadata_df.createOrReplaceTempView(
+        "silver_tracking_record"
+    )
+
+    spark.sql(f"""
+        MERGE INTO
+            {SILVER_PROCESSED_FILES_TABLE} AS target
+
+        USING silver_tracking_record AS source
+
+        ON target.source_file = source.source_file
+
+        WHEN NOT MATCHED THEN
+            INSERT *
+    """)
+
+
+# COMMAND ----------
+
+# Process pending Bronze files into Silver
+
+new_silver_files = 0
+
+new_silver_rows = 0
+
+new_eligible_rows = 0
+
+for file_record in pending_silver_files:
+
+    source_file = file_record["source_file"]
+
+    expected_bronze_rows = (
+        file_record["rows_ingested"]
+    )
+
+    print(f"\nProcessing: {source_file}")
+
+    bronze_batch_df = (
+        spark.table(BRONZE_TABLE)
+        .filter(
+            F.col("source_file") == source_file
+        )
+    )
+
+    actual_bronze_rows = bronze_batch_df.count()
+
+    if actual_bronze_rows != expected_bronze_rows:
+        raise RuntimeError(
+            f"Bronze row count mismatch for {source_file}."
+        )
+
+    silver_batch_df = transform_bronze_to_silver(
+        bronze_batch_df
+    )
+
+    expected_summary = summarize_silver_records(
+        silver_batch_df
+    )
+
+    expected_silver_rows = (
+        expected_summary["silver_rows"]
+    )
+
+    expected_eligible_rows = (
+        expected_summary["eligible_rows"]
+    )
+
+    if expected_silver_rows == 0:
+        raise RuntimeError(
+            f"No Silver records produced for {source_file}."
+        )
+
+    if expected_silver_rows > actual_bronze_rows:
+        raise RuntimeError(
+            f"Silver contains more rows than its Bronze input "
+            f"for {source_file}."
+        )
+
+    print(
+        f"Bronze records: {actual_bronze_rows:,}"
+    )
+
+    print(
+        f"Expected Silver records: "
+        f"{expected_silver_rows:,}"
+    )
+
+    print(
+        f"Eligible records: "
+        f"{expected_eligible_rows:,}"
+    )
+
+    silver_batch_df.createOrReplaceTempView(
+        "silver_source_batch"
+    )
+
+    spark.sql(f"""
+        MERGE INTO {SILVER_TABLE} AS target
+
+        USING silver_source_batch AS source
+
+        ON target.source_file = source.source_file
+
+        AND target.record_hash = source.record_hash
+
+        WHEN MATCHED THEN
+            UPDATE SET *
+
+        WHEN NOT MATCHED THEN
+            INSERT *
+    """)
+
+    persisted_silver_df = (
+        spark.table(SILVER_TABLE)
+        .filter(
+            F.col("source_file") == source_file
+        )
+    )
+
+    actual_summary = summarize_silver_records(
+        persisted_silver_df
+    )
+
+    if (
+        actual_summary["silver_rows"]
+        != expected_silver_rows
+        or
+        actual_summary["eligible_rows"]
+        != expected_eligible_rows
+    ):
+        raise RuntimeError(
+            f"Silver verification failed for {source_file}."
+        )
+
+    record_silver_success(
+        source_file,
+        expected_silver_rows,
+        expected_eligible_rows
+    )
+
+    new_silver_files += 1
+
+    new_silver_rows += expected_silver_rows
+
+    new_eligible_rows += expected_eligible_rows
+
+    print(
+        f"Silver processing successful: {source_file}"
+    )
+
+
+print(
+    f"\nNewly processed Silver files: "
+    f"{new_silver_files}"
+)
+
+print(
+    f"Silver rows processed this run: "
+    f"{new_silver_rows:,}"
+)
+
+print(
+    f"Eligible rows processed this run: "
+    f"{new_eligible_rows:,}"
+)
+
+
+# COMMAND ----------
+
+# Reconcile Silver data against processing metadata
+
+silver_counts_df = (
+    spark.table(SILVER_TABLE)
+    .groupBy("source_file")
+    .agg(
+
+        F.count("*").alias("actual_silver_rows"),
+
+        F.count(
+            F.when(
+                F.col("quality_status") == "eligible",
+                1
+            )
+        ).alias("actual_eligible_rows")
+
     )
 )
 
-silver_preview_df = transform_bronze_to_silver(
-    bronze_preview_df
+silver_reconciliation_df = (
+    silver_counts_df
+    .join(
+        spark.table(
+            SILVER_PROCESSED_FILES_TABLE
+        ).select(
+            "source_file",
+            "bronze_rows",
+            "silver_rows",
+            "eligible_rows"
+        ),
+        on="source_file",
+        how="full_outer"
+    )
+    .orderBy("source_file")
 )
 
-print("Bronze source records:")
-print(f"{bronze_preview_df.count():,}")
+silver_reconciliation_df.show(truncate=False)
 
-print("\nSilver records after exact deduplication:")
-print(f"{silver_preview_df.count():,}")
+silver_mismatches_df = (
+    silver_reconciliation_df.filter(
 
-print("\nSilver quality status distribution:")
+        F.col("actual_silver_rows").isNull()
+
+        |
+
+        F.col("silver_rows").isNull()
+
+        |
+
+        (
+            F.col("actual_silver_rows")
+            != F.col("silver_rows")
+        )
+
+        |
+
+        (
+            F.col("actual_eligible_rows")
+            != F.col("eligible_rows")
+        )
+
+    )
+)
+
+if silver_mismatches_df.limit(1).count() > 0:
+
+    silver_mismatches_df.show(truncate=False)
+
+    raise RuntimeError(
+        "Silver reconciliation failed."
+    )
+
+print("Silver reconciliation successful.")
+
+
+# COMMAND ----------
+
+# Display the final Silver quality status distribution
 
 (
-    silver_preview_df
+    spark.table(SILVER_TABLE)
     .groupBy("quality_status")
     .count()
     .orderBy(F.desc("count"))
     .show(truncate=False)
 )
 
-print("\nEligible records:")
-
-eligible_count = (
-    silver_preview_df
-    .filter(
-        F.col("quality_status") == "eligible"
-    )
-    .count()
+print(
+    f"Total Silver records: "
+    f"{spark.table(SILVER_TABLE).count():,}"
 )
 
-print(f"{eligible_count:,}")
-
-
-# COMMAND ----------
-
-# Verify the relationship between quality status and labels
-
-(
-    silver_preview_df
-    .groupBy(
-        "quality_status",
-        "label"
-    )
-    .count()
-    .orderBy(
-        "quality_status",
-        "label"
-    )
-    .show(truncate=False)
+print(
+    f"Total Silver processed files: "
+    f"{spark.table(SILVER_PROCESSED_FILES_TABLE).count()}"
 )
 
-print("Sample Silver records:")
-
-silver_preview_df.select(
-    "flight_date",
-    "airline",
-    "origin",
-    "destination",
-    "arrival_delay",
-    "quality_status",
-    "label",
-    "record_hash"
-).show(
-    5,
-    truncate=False
-)
-
-print("Silver transformation preview complete.")
+print("Incremental Silver processing complete.")
